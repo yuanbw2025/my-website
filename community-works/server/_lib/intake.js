@@ -1,5 +1,5 @@
 import { response } from './catalog.js'
-import { uidFromToken } from './reports.js'
+import { uidFromRequest } from './reports.js'
 
 const MAX_BYTES = 32 * 1024 * 1024
 const BUCKET = 'community-intake'
@@ -17,7 +17,7 @@ function settings() {
 }
 
 async function userFromRequest(request, config, fetcher) {
-  return uidFromToken(config, request.headers.get('authorization'), fetcher)
+  return uidFromRequest(config, request, fetcher)
 }
 
 async function allocate(config, ownerUid, input, fetcher) {

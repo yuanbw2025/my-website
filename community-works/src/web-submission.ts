@@ -1,5 +1,5 @@
-import type { Session } from '@supabase/supabase-js'
-import { communityAuthClient } from './auth'
+import { type CommunitySession as Session, sessionHeaders } from './account-session'
+import { communityStorageClient } from './auth'
 import { validPublicSnapshotV1 } from '../supabase/functions/_shared/snapshot'
 
 export type Novel = {
@@ -33,7 +33,7 @@ async function post(path: string, session: Session, body: object) {
     response = await fetch('/api/community/v1/' + path, {
       method: 'POST',
       cache: 'no-store',
-      headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+      headers: { ...sessionHeaders(session), 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
   } catch {
@@ -45,7 +45,7 @@ async function post(path: string, session: Session, body: object) {
 }
 
 export async function sendNovel(novel: Novel, penName: string, session: Session) {
-  const auth = communityAuthClient()
+  const auth = communityStorageClient()
   if (!auth || !validPublicSnapshotV1(novel) || !penName.trim() || penName.length > 120)
     throw Error('请检查作品、章节与笔名。')
   const bytes = new TextEncoder().encode(JSON.stringify(novel))

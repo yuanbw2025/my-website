@@ -1,7 +1,8 @@
+import { accountActor } from './account-context.js'
 import { createHash } from 'node:crypto'
 import { response, readPart } from './catalog.js'
 import { privateCors } from './cors.js'
-import { settings, uidFromToken, smallJson } from './reports.js'
+import { settings, uidFromRequest, smallJson } from './reports.js'
 import { anchorShape, readingBlocks, validateAnchor } from '../../shared/anchors.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -49,8 +50,8 @@ export async function handleSocial(request, fetcher = fetch) {
   let uid = null
   try {
     const authorization = request.headers.get('authorization')
-    if (authorization) {
-      uid = await uidFromToken(config, authorization, fetcher)
+    if (authorization || accountActor(request)) {
+      uid = await uidFromRequest(config, request, fetcher)
       if (!uid) return reply(401, { error: 'authentication_required' })
     }
     if (request.method === 'GET') {
@@ -111,8 +112,8 @@ export async function handleConversation(request, fetcher = fetch) {
   let uid = null
   try {
     const authorization = request.headers.get('authorization')
-    if (authorization) {
-      uid = await uidFromToken(config, authorization, fetcher)
+    if (authorization || accountActor(request)) {
+      uid = await uidFromRequest(config, request, fetcher)
       if (!uid) return reply(401, { error: 'authentication_required' })
     }
     if (request.method === 'GET') {

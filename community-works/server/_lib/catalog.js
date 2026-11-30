@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { unifiedAccountsRequired } from '../../shared/account-access.js'
 
 const outputHeaders = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -12,7 +13,8 @@ export function response(status, value) {
 
 function config() {
   const base = process.env.COMMUNITY_SUPABASE_URL
-  const key = process.env.COMMUNITY_SUPABASE_PUBLISHABLE_KEY
+  const key = unifiedAccountsRequired(process.env.COMMUNITY_ACCOUNTS_REQUIRED)
+    ? process.env.COMMUNITY_SUPABASE_SECRET_KEY : process.env.COMMUNITY_SUPABASE_PUBLISHABLE_KEY
   if (!base || !key) return null
   try {
     const url = new URL(base)
@@ -154,7 +156,8 @@ export async function readCatalog({ slug, kind, q, offset = '0' } = {}, fetcher 
 
   const url = new URL('/rest/v1/community_publications', settings.base)
   url.searchParams.set('select', 'slug,kind,title,description,author_name,updated_at,language')
-  // This filter is defense in depth. RLS is the actual read boundary.
+  // Legacy mode adds RLS. Unified mode gates requests first; this explicit
+  // published-only filter remains mandatory with the server credential.
   url.searchParams.set('status', 'eq.published')
   if (slug) url.searchParams.set('slug', `eq.${slug}`)
   if (kind) url.searchParams.set('kind', `eq.${kind}`)

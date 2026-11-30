@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Session } from '@supabase/supabase-js'
+import { type CommunitySession as Session, sessionKey } from './account-session'
 import { action, socialJson } from './social'
 type Work = { workId: string; kind: string; title: string }
 export function SubmissionSeries({ session, submissionId, kind }: { session: Session; submissionId: string; kind: string }) {
@@ -19,7 +19,7 @@ export function SubmissionSeries({ session, submissionId, kind }: { session: Ses
       .then(([,assignments])=> {if(active){setSelected(assignments.items.find(item=>item.submissionId===submissionId)?.workId??'');setReady(true)}})
       .catch(()=>{if(active)setMessage('作品归属暂时无法读取。')})
     return ()=>{active=false}
-  },[session.access_token,submissionId])
+  },[sessionKey(session),submissionId])
   const save=async()=> {
     if(busy||!ready) return
     if(!window.confirm(selected ? '确认将此投稿作为所选作品的新版本？通过审核后会沿用作品的收藏和鲜花，旧版本的评论仍保留在原版本。' : '确认将此投稿作为独立作品？')) return

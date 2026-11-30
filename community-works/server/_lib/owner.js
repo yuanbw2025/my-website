@@ -1,6 +1,6 @@
 import { response } from './catalog.js'
 import { privateCors } from './cors.js'
-import { settings, uidFromToken, adminJson, smallJson, reviewer } from './reports.js'
+import { settings, uidFromRequest, adminJson, smallJson, reviewer } from './reports.js'
 import { readOwnRecords } from './owner-read.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -16,7 +16,7 @@ async function ownerRequest(request, methods, run, fetcher, allowManagement = fa
   const config = settings()
   if (!config) return reply(503, { error: 'owner_service_unavailable' })
   let uid
-  try { uid = await uidFromToken(config, request.headers.get('authorization'), fetcher, allowManagement) }
+  try { uid = await uidFromRequest(config, request, fetcher, allowManagement) }
   catch { return reply(503, { error: 'auth_unavailable' }) }
   if (!uid) return reply(401, { error: 'authentication_required' })
   return run(config, uid, reply)

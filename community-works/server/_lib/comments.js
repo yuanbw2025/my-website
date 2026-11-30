@@ -1,6 +1,7 @@
 import { response } from './catalog.js'
 import { privateCors } from './cors.js'
-import { settings, uidFromToken, adminJson, reviewer, smallJson } from './reports.js'
+import { settings, uidFromRequest, adminJson, reviewer, smallJson } from './reports.js'
+import { unifiedAccountsRequired } from '../../shared/account-access.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const slug = /^[a-z0-9-]{1,100}$/
@@ -23,7 +24,7 @@ export async function handleComments(request, fetcher = fetch) {
     }
     try {
       const items = await fetcher(new URL('/rest/v1/rpc/community_read_comments', config.base), {
-        method: 'POST', headers: { apikey: config.publishable,
+        method: 'POST', headers: { apikey: unifiedAccountsRequired(process.env.COMMUNITY_ACCOUNTS_REQUIRED) ? config.secret : config.publishable,
           'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ p_slug: workSlug, p_offset: Number(offsetText), p_limit: 50 }),
         signal: AbortSignal.timeout(8000),
@@ -38,7 +39,7 @@ export async function handleComments(request, fetcher = fetch) {
     } catch { return reply(503, { error: 'comments_unavailable' }) }
   }
   let uid
-  try { uid = await uidFromToken(config, request.headers.get('authorization'), fetcher, request.method === 'GET' && new URL(request.url).searchParams.get('scope') === 'queue') }
+  try { uid = await uidFromRequest(config, request, fetcher, request.method === 'GET' && new URL(request.url).searchParams.get('scope') === 'queue') }
   catch { return reply(503, { error: 'auth_unavailable' }) }
   if (!uid) return reply(401, { error: 'authentication_required' })
   try {
@@ -80,7 +81,7 @@ export async function handleCommentDecision(request, fetcher = fetch) {
   const config = settings()
   if (!config) return reply(503, { error: 'moderation_unavailable' })
   let uid
-  try { uid = await uidFromToken(config, request.headers.get('authorization'), fetcher, true) }
+  try { uid = await uidFromRequest(config, request, fetcher, true) }
   catch { return reply(503, { error: 'auth_unavailable' }) }
   if (!uid) return reply(401, { error: 'authentication_required' })
   const body = await smallJson(request, 4096)
@@ -112,7 +113,7 @@ export async function handleCommentReports(request, fetcher = fetch) {
   const config = settings()
   if (!config) return reply(503, { error: 'reports_unavailable' })
   let uid
-  try { uid = await uidFromToken(config, request.headers.get('authorization'), fetcher, request.method === 'GET' && new URL(request.url).searchParams.get('scope') === 'queue') }
+  try { uid = await uidFromRequest(config, request, fetcher, request.method === 'GET' && new URL(request.url).searchParams.get('scope') === 'queue') }
   catch { return reply(503, { error: 'auth_unavailable' }) }
   if (!uid) return reply(401, { error: 'authentication_required' })
   try {
@@ -148,7 +149,7 @@ export async function handleCommentReportDecision(request, fetcher = fetch) {
   const config = settings()
   if (!config) return reply(503, { error: 'moderation_unavailable' })
   let uid
-  try { uid = await uidFromToken(config, request.headers.get('authorization'), fetcher, true) }
+  try { uid = await uidFromRequest(config, request, fetcher, true) }
   catch { return reply(503, { error: 'auth_unavailable' }) }
   if (!uid) return reply(401, { error: 'authentication_required' })
   const body = await smallJson(request, 4096)

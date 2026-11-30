@@ -21,6 +21,9 @@ import social from '../community-works/server/v1/social.js'
 import conversation from '../community-works/server/v1/conversation.js'
 import automoderation from '../community-works/server/v1/automoderation.js'
 import operations from '../community-works/server/v1/operations.js'
+import { accountActor, withAccountActor } from '../community-works/server/_lib/account-context.js'
+import { settings, uidFromToken } from '../community-works/server/_lib/reports.js'
+import { unifiedAccountsRequired } from '../community-works/shared/account-access.js'
 
 /** Native ESM entry; each handler retains its own auth and CORS guard. */
 const routes = Object.freeze({
@@ -49,13 +52,40 @@ const routes = Object.freeze({
   conversation,
 })
 
-export default {
-  fetch(request) {
+const application = {
+  async fetch(request) {
     const url = new URL(request.url)
     const route = url.searchParams.get('route')
-    if (!route || !Object.hasOwn(routes, route)) {
+    if (!route || url.searchParams.getAll('route').length !== 1 || !Object.hasOwn(routes, route)) {
       return Response.json({ error: 'not_found' }, { status: 404 })
     }
-    return routes[route].fetch(request)
+    try {
+      if (!unifiedAccountsRequired(process.env.COMMUNITY_ACCOUNTS_REQUIRED)) return routes[route].fetch(request)
+      // These routes retain their own online management/reviewer/cron checks.
+      // An ordinary account context is never sufficient to enter a review queue.
+      const operational = ['review', 'automoderation', 'operations', 'cleanup', 'appeal-decision',
+        'comment-decision', 'comment-report-decision', 'report-decision'].includes(route) ||
+        (['appeals', 'comments', 'comment-reports', 'reports'].includes(route) && url.searchParams.get('scope') === 'queue')
+      if (request.method === 'OPTIONS' || operational || accountActor(request)) return routes[route].fetch(request)
+      const config = settings()
+      if (!config) throw Error('account_configuration_unavailable')
+      // Compatibility for existing clients: exact provider token is verified and
+      // current account/session authority checked; no browser-supplied UID is trusted.
+      const uid = await uidFromToken(config, request.headers.get('authorization'), fetch)
+      if (!uid) return Response.json({ error: 'authentication_required' }, { status: 401,
+        headers: { 'Cache-Control': 'private, no-store' } })
+      return withAccountActor(request, uid, () => routes[route].fetch(request))
+    } catch {
+      return Response.json({ error: 'account_unavailable' }, { status: 503,
+        headers: { 'Cache-Control': 'private, no-store' } })
+    }
   },
+}
+export default application
+
+/** Build-time composition entry used only by the authoritative website gateway.
+ * Not an HTTP identity endpoint; exporting it does not add a Vercel route. */
+export async function fetchWithAccount(request, verifiedUid) {
+  if (!unifiedAccountsRequired(process.env.COMMUNITY_ACCOUNTS_REQUIRED)) throw Error('account_gateway_not_enabled')
+  return withAccountActor(request, verifiedUid, () => application.fetch(request))
 }

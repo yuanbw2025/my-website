@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { Session } from '@supabase/supabase-js'
+import { type CommunitySession as Session, sessionHeaders, sessionKey } from './account-session'
 import { AuthGate, useCommunitySession } from './auth'
 import { socialJson, action, SocialError } from './social'
 import type { ReadingAnchor } from '../shared/anchors.js'
@@ -58,7 +58,7 @@ function ReportWork({ slug, session }: { slug: string; session: Session }) {
     setBusy(true); setMessage('')
     try {
       const response = await fetch('/api/community/v1/reports', {
-        method: 'POST', headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+        method: 'POST', headers: { ...sessionHeaders(session), 'Content-Type': 'application/json' },
         body: JSON.stringify({ slug, reasonCode: reason, details }),
       })
       if (!response.ok) throw new Error('report_unavailable')
@@ -89,7 +89,7 @@ function ReportComment({ id, session }: { id: string; session: Session }) {
     setBusy(true); setMessage('')
     try {
       const response = await fetch('/api/community/v1/comment-reports', {
-        method: 'POST', headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
+        method: 'POST', headers: { ...sessionHeaders(session), 'Content-Type': 'application/json' },
         body: JSON.stringify({ commentId: id, reasonCode: reason, details }),
       })
       if (!response.ok) throw new Error('report_unavailable')
@@ -146,7 +146,7 @@ export function Comments({ slug, anchor = null, parentId = null, initialCompose 
   }
   useEffect(() => { const controller = new AbortController(); generation.current++; void load(true,controller.signal)
     return () => { generation.current++; controller.abort() }
-  }, [slug, filterKey, parentId, focusId, session?.access_token])
+  }, [slug, filterKey, parentId, focusId, sessionKey(session)])
   const mutate = async (name: 'block'|'withdraw-comment', id: string) => {
     if (!session || busy) return
     setBusy(true); setMessage('')

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { Session } from '@supabase/supabase-js'
+import { type CommunitySession as Session } from './account-session'
 import { AuthGate } from './auth'
 import { sendNovel, type Novel } from './web-submission'
 

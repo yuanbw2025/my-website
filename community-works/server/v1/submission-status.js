@@ -1,6 +1,7 @@
+import { accountActor } from '../_lib/account-context.js'
 import { response } from '../_lib/catalog.js'
 import { privateCors } from '../_lib/cors.js'
-import { settings, uidFromToken } from '../_lib/reports.js'
+import { settings, uidFromRequest } from '../_lib/reports.js'
 import { readOwnRecords } from '../_lib/owner-read.js'
 
 export default {
@@ -19,11 +20,11 @@ export default {
     const config = settings()
     if (!config) return reply(503, { error: 'status_unavailable' })
     const authorization = request.headers.get('authorization')
-    if (!authorization || !/^Bearer [A-Za-z0-9._-]{40,}$/.test(authorization)) {
+    if (!accountActor(request) && (!authorization || !/^Bearer [A-Za-z0-9._-]{40,}$/.test(authorization))) {
       return reply(401, { error: 'authentication_required' })
     }
     try {
-      const uid = await uidFromToken(config, authorization, fetch)
+      const uid = await uidFromRequest(config, request, fetch)
       if (!uid) return reply(401, { error: 'authentication_required' })
       const rows = await readOwnRecords(config, 'submissions', uid, authorization, fetch,
         { field: id ? 'id' : 'upload_session_id', value: id ?? sessionId })
