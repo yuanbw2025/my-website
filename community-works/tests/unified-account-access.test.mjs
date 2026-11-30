@@ -1,32 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { database, transition, owner, reviewer, submission, hash, slug } from './database-fixture.mjs'
-const migration = readFileSync(new URL('../supabase/account-migrations/001_unified_account_access.sql', import.meta.url), 'utf8')
-async function fixture() {
-  const db = await database()
-  // The account schema is owned by the platform repository. This is its narrow
-  // integration contract; provider sessions are fixtures, not live Auth proof.
-  await db.exec(`alter table auth.users add column email text default 'synthetic@example.test',
-    add column email_confirmed_at timestamptz default now(), add column is_anonymous boolean default false,
-    add column banned_until timestamptz, add column deleted_at timestamptz;
-    create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz default now(),not_after timestamptz);
-    create schema sf_accounts;
-    create table sf_accounts.profiles(uid uuid primary key,status text default 'active',credential_not_before timestamptz default '-infinity');
-    create table sf_accounts.feature_grants(uid uuid,feature text,revoked_at timestamptz,expires_at timestamptz);
-    insert into sf_accounts.profiles(uid) select id from auth.users;
-    insert into sf_accounts.feature_grants(uid,feature) select id,'community.read' from auth.users;
-    alter role service_role bypassrls;`)
-  await db.exec(migration)
-  return db
-}
+import { unifiedDatabase } from './unified-account-fixture.mjs'
+import { transition, owner, reviewer, submission, hash, slug } from './database-fixture.mjs'
 async function publish(db) {
   await transition(db, 'begin_review'); await transition(db, 'approve')
   await transition(db, 'publish', { kind: 'novel', title: 'Synthetic work', description: '', language: 'en', toc: { chapters: [{ title: 'Chapter' }] } })
 }
 test('cutover preserves moderated operations but removes every anonymous/table/old-function shortcut', async () => {
-  const db = await fixture()
+  const db = await unifiedDatabase()
   try {
     await publish(db)
     await db.exec('set role service_role')
@@ -50,7 +32,7 @@ test('cutover preserves moderated operations but removes every anonymous/table/o
   } finally { await db.close() }
 })
 test('closing or banned actors cannot allocate, mutate social state, read private state or publish late worker results', async () => {
-  const db = await fixture()
+  const db = await unifiedDatabase()
   try {
     await transition(db, 'begin_review'); await transition(db, 'approve')
     await db.query("update sf_accounts.profiles set status='closing' where uid=$1", [owner])
@@ -72,7 +54,7 @@ test('closing or banned actors cannot allocate, mutate social state, read privat
   } finally { await db.close() }
 })
 test('legacy tokens require a live provider session newer than revocation and a current verified account grant', async () => {
-  const db = await fixture()
+  const db = await unifiedDatabase()
   try {
     const sid = randomUUID()
     await db.query("insert into auth.sessions(id,user_id,created_at) values($1,$2,now()-interval '1 hour')", [sid, owner])
