@@ -154,10 +154,13 @@ export async function readCatalog({ slug, kind, q, offset = '0' } = {}, fetcher 
   const start = slug ? 0 : boundedInteger(offset, 10000000)
   if (start === null) return response(400, { error: 'invalid_page' })
 
-  const url = new URL('/rest/v1/community_publications', settings.base)
+  const relation = unifiedAccountsRequired(process.env.COMMUNITY_ACCOUNTS_REQUIRED)
+    ? 'community_account_publications' : 'community_publications'
+  const url = new URL(`/rest/v1/${relation}`, settings.base)
   url.searchParams.set('select', 'slug,kind,title,description,author_name,updated_at,language')
   // Legacy mode adds RLS. Unified mode gates requests first; this explicit
-  // published-only filter remains mandatory with the server credential.
+  // published-only filter remains mandatory with the server credential. Unified
+  // mode also uses the closed-author projection, including after an old restore.
   url.searchParams.set('status', 'eq.published')
   if (slug) url.searchParams.set('slug', `eq.${slug}`)
   if (kind) url.searchParams.set('kind', `eq.${kind}`)
