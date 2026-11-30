@@ -1,4 +1,5 @@
 import { response } from './catalog.js'
+import { uidFromToken } from './reports.js'
 
 const MAX_BYTES = 32 * 1024 * 1024
 const BUCKET = 'community-intake'
@@ -16,13 +17,7 @@ function settings() {
 }
 
 async function userFromRequest(request, config, fetcher) {
-  const authorization = request.headers.get('authorization')
-  if (!authorization || !/^Bearer [A-Za-z0-9._-]{40,}$/.test(authorization)) return null
-  const url = new URL('/auth/v1/user', config.base)
-  const result = await fetcher(url, { headers: { apikey: config.publishable, Authorization: authorization }, signal: AbortSignal.timeout(8000) })
-  if (!result.ok) return null
-  const user = await result.json()
-  return typeof user?.id === 'string' && /^[0-9a-f-]{36}$/.test(user.id) ? user.id : null
+  return uidFromToken(config, request.headers.get('authorization'), fetcher)
 }
 
 async function allocate(config, ownerUid, input, fetcher) {

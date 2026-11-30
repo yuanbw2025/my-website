@@ -1,6 +1,7 @@
 import { response } from './catalog.js'
 import { privateCors } from './cors.js'
 import { isManagementAuthorization, managementIdentity } from '../../shared/management-auth.js'
+import { legacyAccountAccess, unifiedAccountsRequired } from '../../shared/account-access.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const slug = /^[a-z0-9-]{1,100}$/
@@ -28,6 +29,8 @@ export async function uidFromToken(config, authorization, fetcher, allowManageme
   })
   if (!user.ok) return null
   const body = await user.json()
+  if (unifiedAccountsRequired(process.env.COMMUNITY_ACCOUNTS_REQUIRED) &&
+      !await legacyAccountAccess(config, authorization, body, fetcher)) return null
   return typeof body?.id === 'string' && uuid.test(body.id) ? body.id : null
 }
 

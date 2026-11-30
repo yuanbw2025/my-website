@@ -1,5 +1,6 @@
 import { isMissingUploadObject } from '../_shared/storage-errors.ts'
 import { validPublicSnapshotV1 } from '../_shared/snapshot.ts'
+import { legacyAccountAccess, unifiedAccountsRequired } from '../../../shared/account-access.js'
 
 const maxBytes = 32 * 1024 * 1024
 const jsonHeaders = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }
@@ -31,13 +32,15 @@ async function adminJson(base: URL, secret: string, path: string, options: Reque
   return result.json()
 }
 
-async function ownerFromToken(base: URL, publishable: string, authorization: string): Promise<string | null> {
+async function ownerFromToken(base: URL, publishable: string, secret: string, authorization: string): Promise<string | null> {
   if (!/^Bearer [A-Za-z0-9._-]{40,}$/.test(authorization)) return null
   const result = await fetch(new URL('/auth/v1/user', base), {
     headers: { apikey: publishable, Authorization: authorization }, signal: AbortSignal.timeout(8000),
   })
   if (!result.ok) return null
   const user = await result.json()
+  if (unifiedAccountsRequired(Deno.env.get('COMMUNITY_ACCOUNTS_REQUIRED')) &&
+      !await legacyAccountAccess({ base, secret }, authorization, user)) return null
   return typeof user?.id === 'string' && uuid.test(user.id) ? user.id : null
 }
 
@@ -67,7 +70,7 @@ Deno.serve(async request => {
   const config = credentials()
   if (!config) return answer(503, { error: 'submission_unavailable' })
   let ownerUid: string | null
-  try { ownerUid = await ownerFromToken(config.base, config.publishable, request.headers.get('authorization') ?? '') }
+  try { ownerUid = await ownerFromToken(config.base, config.publishable, config.secret, request.headers.get('authorization') ?? '') }
   catch { return answer(503, { error: 'auth_unavailable' }) }
   if (!ownerUid) return answer(401, { error: 'authentication_required' })
   if (Number(request.headers.get('content-length') ?? 0) > 4096) return answer(413, { error: 'request_too_large' })
