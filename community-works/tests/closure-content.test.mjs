@@ -12,6 +12,7 @@ async function fixture() {
       phase text,state text,lease_id uuid,lease_until timestamptz,created_at timestamptz default now());`)
   await db.exec(sql)
   await db.exec(readFileSync(new URL('../supabase/account-migrations/004_closure_object_purge.sql', import.meta.url), 'utf8'))
+  await db.exec(readFileSync(new URL('../supabase/account-migrations/005_closure_text_retention.sql', import.meta.url), 'utf8'))
   const request = randomUUID(), lease = randomUUID()
   const close = async () => {
     await db.query("update sf_accounts.profiles set status='closing' where uid=$1", [owner])
@@ -165,4 +166,116 @@ test('purge rejects live uploads, wrong owner, malformed paths and nonclosed pro
       await assert.rejects(db.query('select sf_community_internal.ack_closure_object($1,$2,$3)',args),/permission denied/)
     }
   } finally {await db.close()}
+})
+
+async function expireTextFixture(f) {
+  await f.db.exec('reset role')
+  // Time travel affects this isolated fixture only.
+  await f.db.query("update sf_community_internal.closure_content set prepared_at=now()-interval '181 days',retained_until=now()-interval '1 day' where request_id=$1",[f.request])
+  await f.db.query("update sf_community_internal.closure_objects set purged_at=now() where request_id=$1",[f.request])
+  await f.db.query("update public.community_upload_sessions set purged_at=now(),expires_at=now()-interval '1 day' where owner_uid=$1",[owner])
+  await f.db.query("update sf_accounts.profiles set status='closed' where uid=$1",[owner])
+  await f.db.query('update auth.users set deleted_at=now() where id=$1',[owner])
+  await f.db.exec('set role storyforge_accounts_closure_worker')
+}
+async function purgeText(db) {
+  return (await db.query('select sf_community_internal.purge_next_closure_text() as result')).rows[0].result
+}
+test('expired text is erased atomically while other authors, reply structure and flower ledger survive',async()=>{
+  const f=await fixture(),{db}=f
+  try {
+    await publish(db)
+    const own=(await db.query("select public.community_file_comment($1,$2,$3,'Private name','Private body') as id",[owner,slug,randomUUID()])).rows[0].id
+    const other=(await db.query("select public.community_file_comment($1,$2,$3,'Other name','Other body') as id",[reporter,slug,randomUUID()])).rows[0].id
+    await db.query('update public.community_comments set parent_id=$1 where id=$2',[own,other])
+    const before=(await db.query('select * from public.community_comments where id=$1',[other])).rows[0]
+    await db.query("update public.community_automod_jobs set public_projection=$1 where submission_id=$2",[{title:'Private projection'},submission])
+    await db.query("select public.community_social_action($1,'claim',null,null,$2,null,'{}')",[owner,randomUUID()])
+    const ledger=(await db.query('select * from public.community_flower_ledger')).rows
+    assert.equal(ledger.length,1)
+    await f.close();await f.prepare();await expireTextFixture(f)
+    const out=await purgeText(db);assert.equal(out.state,'done');assert.ok(out.processedRows>0)
+    assert.equal(await purgeText(db),null)
+    await db.exec('reset role')
+    assert.deepEqual((await db.query('select display_name,body,anchor,status from public.community_comments where id=$1',[own])).rows[0],{display_name:'[removed]',body:'[removed]',anchor:null,status:'taken_down'})
+    assert.deepEqual((await db.query('select * from public.community_comments where id=$1',[other])).rows[0],before)
+    assert.deepEqual((await db.query('select * from public.community_flower_ledger')).rows,ledger)
+    assert.equal((await db.query('select public_projection from public.community_automod_jobs where submission_id=$1',[submission])).rows[0].public_projection,null)
+    assert.deepEqual((await db.query('select title,description,author_name,toc,status from public.community_publications where slug=$1',[slug])).rows[0],{title:'[removed]',description:'',author_name:'[removed]',toc:{},status:'taken_down'})
+    assert.equal((await db.query('select public_pen_name from public.community_submissions where id=$1',[submission])).rows[0].public_pen_name,'[removed]')
+    assert.equal((await db.query('select text_purge_state from sf_community_internal.closure_content')).rows[0].text_purge_state,'done')
+    assert.equal((await db.query('select count(*)::int n from sf_community_internal.closure_text_authorizations')).rows[0].n,0)
+  } finally {await db.close()}
+})
+test('retention, verified identity deletion and independently completed object purge are all required',async()=>{
+  const f=await fixture(),{db}=f
+  try {
+    await f.close();await f.prepare();assert.equal(await purgeText(db),null)
+    await expireTextFixture(f)
+    for(const mutation of ["update sf_accounts.profiles set status='closing'",'update auth.users set deleted_at=null',"update sf_community_internal.closure_objects set purged_at=null"]){
+      await db.exec('reset role');await db.exec(mutation);await db.exec('set role storyforge_accounts_closure_worker');assert.equal(await purgeText(db),null);await expireTextFixture(f)
+    }
+    for(const role of ['anon','authenticated','service_role']){
+      await db.exec(`reset role;set role ${role}`);await assert.rejects(purgeText(db),/permission denied/)
+    }
+    await db.exec('reset role');assert.equal((await db.query('select text_purged_at from sf_community_internal.closure_content')).rows[0].text_purged_at,null)
+  } finally {await db.close()}
+})
+test('unresolved complaints create a durable blocked result without erasing evidence or moving the deadline',async()=>{
+  const f=await fixture(),{db}=f
+  try {
+    await publish(db)
+    await db.query("select public.community_file_report($1,$2,'privacy','Private complaint evidence')",[reporter,slug])
+    await f.close();await f.prepare();await expireTextFixture(f)
+    const deadline=(await db.query('select retained_until from sf_community_internal.closure_content')).rows[0].retained_until
+    assert.equal((await purgeText(db)).reason,'open_dispute');assert.equal(await purgeText(db),null)
+    await db.exec('reset role')
+    assert.equal((await db.query('select details from public.community_reports')).rows[0].details,'Private complaint evidence')
+    assert.deepEqual((await db.query('select retained_until from sf_community_internal.closure_content')).rows[0].retained_until,deadline)
+  } finally {await db.close()}
+})
+test('unexpected surviving Storage object blocks text purge; no standalone success receipt is accepted',async()=>{
+  const f=await fixture(),{db}=f
+  try {
+    await f.close();await f.prepare();await expireTextFixture(f);await db.exec('reset role')
+    await db.query("insert into storage.objects(bucket_id,name) values('community-intake',$1)",[`${owner}/${upload}/snapshot.json`])
+    await db.exec('set role storyforge_accounts_closure_worker')
+    assert.equal((await purgeText(db)).reason,'unsafe_content')
+    await db.exec('reset role');assert.notEqual((await db.query('select public_pen_name from public.community_submissions where id=$1',[submission])).rows[0].public_pen_name,'[removed]')
+  } finally {await db.close()}
+})
+
+
+test('publication identity stays immutable outside a fixed purge transaction; the worker cannot forge its authorization',async()=>{
+  const f=await fixture(),{db}=f
+  try {
+    await publish(db)
+    const original=(await db.query('select toc from public.community_publications where slug=$1',[slug])).rows[0].toc
+    await assert.rejects(db.query("update public.community_publications set toc='{}' where slug=$1",[slug]),/immutable_publication/)
+    await f.close();await f.prepare();await expireTextFixture(f)
+    await assert.rejects(db.query('insert into sf_community_internal.closure_text_authorizations values($1,txid_current())',[f.request]),/permission denied/)
+    await assert.rejects(db.query("update public.community_publications set toc='{}' where slug=$1",[slug]),/permission denied/)
+    await db.exec('reset role')
+    await db.exec("set storyforge.closure_text_authorized='true'")
+    await assert.rejects(db.query("update public.community_publications set title='[removed]',author_name='[removed]',description='',toc='{}' where slug=$1",[slug]),/immutable_publication/)
+    assert.deepEqual((await db.query('select toc from public.community_publications where slug=$1',[slug])).rows[0].toc,original)
+  }finally{await db.close()}
+})
+
+test('a late erasure failure rolls back earlier content updates and transaction authorization',async()=>{
+  const f=await fixture(),{db}=f
+  try {
+    await publish(db);await f.close();await f.prepare();await expireTextFixture(f)
+    await db.exec('reset role')
+    const original=(await db.query('select title,author_name,description,toc from public.community_publications where slug=$1',[slug])).rows[0]
+    await db.exec("create function public.fixture_reject_erasure() returns trigger language plpgsql as $$begin raise exception 'synthetic_late_failure';end$$;create trigger fixture_reject_erasure before update on public.community_submissions for each row execute function public.fixture_reject_erasure()")
+    await db.exec('set role storyforge_accounts_closure_worker')
+    await assert.rejects(purgeText(db),/synthetic_late_failure/)
+    await db.exec('reset role')
+    assert.deepEqual((await db.query('select title,author_name,description,toc from public.community_publications where slug=$1',[slug])).rows[0],original)
+    assert.equal((await db.query('select count(*)::int n from sf_community_internal.closure_text_authorizations')).rows[0].n,0)
+    assert.equal((await db.query('select text_purge_state from sf_community_internal.closure_content')).rows[0].text_purge_state,'pending')
+    await db.exec('drop trigger fixture_reject_erasure on public.community_submissions;drop function public.fixture_reject_erasure();set role storyforge_accounts_closure_worker')
+    assert.equal((await purgeText(db)).state,'done')
+  }finally{await db.close()}
 })
