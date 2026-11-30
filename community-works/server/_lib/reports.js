@@ -2,6 +2,7 @@ import { response } from './catalog.js'
 import { privateCors } from './cors.js'
 import { isManagementAuthorization, managementIdentity } from '../../shared/management-auth.js'
 import { legacyAccountAccess, unifiedAccountsRequired } from '../../shared/account-access.js'
+import { readOwnRecords } from './owner-read.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const slug = /^[a-z0-9-]{1,100}$/
@@ -102,14 +103,7 @@ export async function handleReports(request, fetcher = fetch) {
     if (request.method === 'GET') {
       const scope = new URL(request.url).searchParams.get('scope')
       if (scope === 'mine') {
-        const upstream = await fetcher(new URL(
-          '/rest/v1/community_reports?select=id,reason_code,status,created_at,publication_id&order=created_at.desc&limit=50',
-          config.base), {
-          headers: { apikey: config.publishable, Authorization: request.headers.get('authorization') },
-          signal: AbortSignal.timeout(8000),
-        })
-        if (!upstream.ok) throw new Error('reports_unavailable')
-        const items = await upstream.json()
+        const items = await readOwnRecords(config, 'reports', uid, request.headers.get('authorization'), fetcher)
         if (!Array.isArray(items) || items.length > 50) throw new Error('invalid_reports')
         return reply(200, { items })
       }
