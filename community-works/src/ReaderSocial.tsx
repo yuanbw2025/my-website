@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Session } from '@supabase/supabase-js'
+import { type CommunitySession as Session, sessionKey } from './account-session'
 import { AuthGate, useCommunitySession } from './auth'
 import { action, socialJson, SocialError, type SocialState, type Wallet } from './social'
 
@@ -16,7 +16,7 @@ function FlowerBasket({ session, slug, isAuthor = false, onChange }: { session: 
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const refresh = () => socialJson<Wallet>('social?scope=wallet', session).then(setWallet)
-  useEffect(() => { void refresh().catch(() => setMessage('花篮暂时无法读取。')) }, [session.access_token])
+  useEffect(() => { void refresh().catch(() => setMessage('花篮暂时无法读取。')) }, [sessionKey(session)])
   const send = async (request: FlowerRequest) => {
     if (busy) return
     setBusy(true); setMessage('')
@@ -57,7 +57,7 @@ export function WorkSocial({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const refresh = () => socialJson<SocialState>(`social?slug=${slug}`, session).then(setState)
-  useEffect(() => { setState(null); void refresh().catch(() => setMessage('互动信息暂时无法读取。')) }, [slug, session?.access_token])
+  useEffect(() => { setState(null); void refresh().catch(() => setMessage('互动信息暂时无法读取。')) }, [slug, sessionKey(session)])
   const toggle = async (name: 'like'|'save'|'follow', value: boolean) => {
     if (!session) { setOpen(true); return }
     if (busy) return
@@ -104,7 +104,7 @@ function ReaderWorkspace({ session }: { session: Session }) {
   useEffect(() => { const controller = new AbortController(); setItems([]); setMore(false)
     if (tab !== 'wallet') void refresh(0,controller.signal)
     return () => controller.abort()
-  }, [tab,session.access_token])
+  }, [tab,sessionKey(session)])
   const mutate = async (body: unknown) => { setBusy(true); try { await action(session,body); await refresh() }
     catch(error) { setMessage(error instanceof Error ? error.message : '操作未完成。') } finally { setBusy(false) } }
   return <main id="main-content" className="community-page reading-workspace"><div className="page-heading"><div><h1>我的阅读空间</h1>

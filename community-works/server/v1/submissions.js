@@ -1,6 +1,10 @@
 import { response } from '../_lib/catalog.js'
 import { privateCors } from '../_lib/cors.js'
 import { boundedText } from '../_lib/bounded-text.js'
+import { accountActor } from '../_lib/account-context.js'
+import { unifiedAccountsRequired } from '../../shared/account-access.js'
+import { settings } from '../_lib/reports.js'
+import { verifyUpload } from '../_lib/verify-upload.js'
 
 export default {
   async fetch(request) {
@@ -8,6 +12,15 @@ export default {
     if (cors.early) return cors.early
     const reply = (status, body) => cors.apply(response(status, body))
     if (request.method !== 'POST') return reply(405, { error: 'method_not_allowed' })
+    const ownerUid = accountActor(request)
+    if (ownerUid && unifiedAccountsRequired(process.env.COMMUNITY_ACCOUNTS_REQUIRED)) {
+      if (process.env.COMMUNITY_ACCEPTING_SUBMISSIONS !== '1') return reply(503, { error: 'intake_paused' })
+      const config = settings()
+      if (!config) return reply(503, { error: 'submission_unavailable' })
+      // Same verifier as the Edge endpoint; no provider token or new identity
+      // envelope is created or forwarded for a website account session.
+      return cors.apply(await verifyUpload(request, config, ownerUid))
+    }
     const base = process.env.COMMUNITY_SUPABASE_URL
     const key = process.env.COMMUNITY_SUPABASE_PUBLISHABLE_KEY
     if (!base || !key) return reply(503, { error: 'submission_unavailable' })

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Session } from '@supabase/supabase-js'
+import { type CommunitySession as Session, sessionHeaders, sessionKey } from './account-session'
 import { AuthGate } from './auth'
 import { SubmissionSeries } from './SubmissionSeries'
 
@@ -12,10 +12,10 @@ const appealLabels: Record<string, string> = { open: '待复核', upheld: '申�
 const appealable = new Set(['needs_changes', 'rejected', 'taken_down'])
 const active = new Set(['submitted', 'human_review', 'needs_changes', 'rejected', 'approved', 'published', 'taken_down'])
 
-async function privateJson(path: string, token: string, body?: unknown): Promise<Record<string, unknown>> {
+async function privateJson(path: string, session: Session, body?: unknown): Promise<Record<string, unknown>> {
   const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST', cache: 'no-store',
-    headers: { Authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+    headers: { ...sessionHeaders(session), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!response.ok) throw new Error(`社区服务暂时不可用（${response.status}）`)
@@ -36,14 +36,14 @@ function Workspace({ session }: { session: Session }) {
     setState('loading')
     try {
       const [submissions, decisions] = await Promise.all([
-        privateJson('/api/community/v1/my-submissions', session.access_token),
-        privateJson('/api/community/v1/appeals', session.access_token),
+        privateJson('/api/community/v1/my-submissions', session),
+        privateJson('/api/community/v1/appeals', session),
       ])
       if (!Array.isArray(submissions.items) || !Array.isArray(decisions.items)) throw new Error('记录无效')
       setItems(submissions.items as Submission[]); setAppeals(decisions.items as Appeal[]); setState('ready')
     } catch { setState('error') }
   }
-  useEffect(() => { void refresh() }, [session.access_token])
+  useEffect(() => { void refresh() }, [sessionKey(session)])
 
   const action = async (item: Submission, kind: 'withdraw' | 'appeal') => {
     if (busy) return
@@ -51,7 +51,7 @@ function Workspace({ session }: { session: Session }) {
     if (kind === 'appeal' && !reason.trim()) return
     setBusy(true); setMessage('')
     try {
-      const result = await privateJson('/api/community/v1/submission-action', session.access_token, {
+      const result = await privateJson('/api/community/v1/submission-action', session, {
         submissionId: item.id, revisionSha256: item.sha256, action: kind,
         ...(kind === 'appeal' ? { reason: reason.trim() } : {}),
       })

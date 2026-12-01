@@ -1,6 +1,15 @@
 import { response } from './catalog.js'
 import { privateCors } from './cors.js'
 import { isManagementAuthorization, managementIdentity } from '../../shared/management-auth.js'
+import { legacyAccountAccess, unifiedAccountsRequired } from '../../shared/account-access.js'
+import { readOwnRecords } from './owner-read.js'
+import { accountActor } from './account-context.js'
+
+export async function uidFromRequest(config, request, fetcher, allowManagement = false) {
+  const uid = accountActor(request)
+  if (uid && unifiedAccountsRequired(process.env.COMMUNITY_ACCOUNTS_REQUIRED)) return uid
+  return uidFromToken(config, request.headers.get('authorization'), fetcher, allowManagement)
+}
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const slug = /^[a-z0-9-]{1,100}$/
@@ -28,6 +37,8 @@ export async function uidFromToken(config, authorization, fetcher, allowManageme
   })
   if (!user.ok) return null
   const body = await user.json()
+  if (unifiedAccountsRequired(process.env.COMMUNITY_ACCOUNTS_REQUIRED) &&
+      !await legacyAccountAccess(config, authorization, body, fetcher)) return null
   return typeof body?.id === 'string' && uuid.test(body.id) ? body.id : null
 }
 
@@ -91,7 +102,7 @@ export async function handleReports(request, fetcher = fetch) {
   const config = settings()
   if (!config) return reply(503, { error: 'reports_unavailable' })
   let uid
-  try { uid = await uidFromToken(config, request.headers.get('authorization'), fetcher, request.method === 'GET' && new URL(request.url).searchParams.get('scope') === 'queue') }
+  try { uid = await uidFromRequest(config, request, fetcher, request.method === 'GET' && new URL(request.url).searchParams.get('scope') === 'queue') }
   catch { return reply(503, { error: 'auth_unavailable' }) }
   if (!uid) return reply(401, { error: 'authentication_required' })
 
@@ -99,14 +110,7 @@ export async function handleReports(request, fetcher = fetch) {
     if (request.method === 'GET') {
       const scope = new URL(request.url).searchParams.get('scope')
       if (scope === 'mine') {
-        const upstream = await fetcher(new URL(
-          '/rest/v1/community_reports?select=id,reason_code,status,created_at,publication_id&order=created_at.desc&limit=50',
-          config.base), {
-          headers: { apikey: config.publishable, Authorization: request.headers.get('authorization') },
-          signal: AbortSignal.timeout(8000),
-        })
-        if (!upstream.ok) throw new Error('reports_unavailable')
-        const items = await upstream.json()
+        const items = await readOwnRecords(config, 'reports', uid, request.headers.get('authorization'), fetcher)
         if (!Array.isArray(items) || items.length > 50) throw new Error('invalid_reports')
         return reply(200, { items })
       }
@@ -140,7 +144,7 @@ export async function handleReportDecision(request, fetcher = fetch) {
   const config = settings()
   if (!config) return reply(503, { error: 'moderation_unavailable' })
   let uid
-  try { uid = await uidFromToken(config, request.headers.get('authorization'), fetcher, true) }
+  try { uid = await uidFromRequest(config, request, fetcher, true) }
   catch { return reply(503, { error: 'auth_unavailable' }) }
   if (!uid) return reply(401, { error: 'authentication_required' })
   const body = await smallJson(request, 4096)

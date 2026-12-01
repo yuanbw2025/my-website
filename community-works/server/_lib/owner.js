@@ -1,6 +1,7 @@
 import { response } from './catalog.js'
 import { privateCors } from './cors.js'
-import { settings, uidFromToken, adminJson, smallJson, reviewer } from './reports.js'
+import { settings, uidFromRequest, adminJson, smallJson, reviewer } from './reports.js'
+import { readOwnRecords } from './owner-read.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const digest = /^[0-9a-f]{64}$/
@@ -15,24 +16,16 @@ async function ownerRequest(request, methods, run, fetcher, allowManagement = fa
   const config = settings()
   if (!config) return reply(503, { error: 'owner_service_unavailable' })
   let uid
-  try { uid = await uidFromToken(config, request.headers.get('authorization'), fetcher, allowManagement) }
+  try { uid = await uidFromRequest(config, request, fetcher, allowManagement) }
   catch { return reply(503, { error: 'auth_unavailable' }) }
   if (!uid) return reply(401, { error: 'authentication_required' })
   return run(config, uid, reply)
 }
 
 export async function handleMySubmissions(request, fetcher = fetch) {
-  return ownerRequest(request, 'GET', async (config, _uid, reply) => {
+  return ownerRequest(request, 'GET', async (config, uid, reply) => {
     try {
-      const url = new URL('/rest/v1/community_submissions', config.base)
-      url.searchParams.set('select', 'id,kind,status,sha256,created_at,updated_at')
-      url.searchParams.set('order', 'created_at.desc')
-      url.searchParams.set('limit', '50')
-      const upstream = await fetcher(url, { headers: { apikey: config.publishable,
-        Authorization: request.headers.get('authorization'), Accept: 'application/json' },
-      signal: AbortSignal.timeout(8000) })
-      if (!upstream.ok) throw new Error('read_failed')
-      const items = await upstream.json()
+      const items = await readOwnRecords(config, 'submissions', uid, request.headers.get('authorization'), fetcher)
       if (!Array.isArray(items) || items.length > 50 || items.some(item =>
         !uuid.test(item?.id ?? '') || !digest.test(item?.sha256 ?? '') ||
         typeof item?.status !== 'string' || typeof item?.kind !== 'string')) throw new Error('invalid_data')
@@ -86,13 +79,7 @@ export async function handleAppeals(request, fetcher = fetch) {
         if (!Array.isArray(items) || items.length > 50) throw new Error('invalid_data')
         return reply(200, { items })
       }
-      const upstream = await fetcher(new URL(
-        '/rest/v1/community_appeals?select=id,submission_id,from_status,reason,status,reviewer_note,created_at,reviewed_at&order=created_at.desc&limit=50',
-        config.base), { headers: { apikey: config.publishable,
-          Authorization: request.headers.get('authorization'), Accept: 'application/json' },
-        signal: AbortSignal.timeout(8000) })
-      if (!upstream.ok) throw new Error('read_failed')
-      const items = await upstream.json()
+      const items = await readOwnRecords(config, 'appeals', uid, request.headers.get('authorization'), fetcher)
       if (!Array.isArray(items) || items.length > 50) throw new Error('invalid_data')
       return reply(200, { items })
     } catch { return reply(503, { error: 'appeals_unavailable' }) }

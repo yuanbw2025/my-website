@@ -134,3 +134,24 @@ test('unpublished or missing detail is never returned from an empty public read'
   assert.equal(result.status, 404)
   assert.equal((await result.json()).error, 'work_not_found')
 })
+
+
+test('unified catalog uses author-visibility projection and never falls back when it is unavailable',async()=>{
+ const saved={...process.env}
+ try {
+  process.env.COMMUNITY_ACCOUNTS_REQUIRED='1'
+  process.env.COMMUNITY_SUPABASE_URL='https://example.supabase.co'
+  process.env.COMMUNITY_SUPABASE_SECRET_KEY='synthetic_service_key'
+  let calls=0
+  const result=await readCatalog({},async url=>{
+   calls++;assert.equal(url.pathname,'/rest/v1/community_account_publications')
+   assert.equal(url.searchParams.get('status'),'eq.published')
+   return new Response('{}',{status:404})
+  })
+  assert.equal(result.status,503);assert.equal(calls,1)
+ }finally {
+  for(const key of ['COMMUNITY_ACCOUNTS_REQUIRED','COMMUNITY_SUPABASE_URL','COMMUNITY_SUPABASE_SECRET_KEY']){
+   if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key]
+  }
+ }
+})

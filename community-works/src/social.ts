@@ -1,4 +1,4 @@
-import type { Session } from '@supabase/supabase-js'
+import { type CommunitySession as Session, sessionHeaders } from './account-session'
 
 const messages: Record<string, string> = {
   social_paused:'社区互动暂时暂停，已有内容仍可阅读。', social_capacity_limit:'该项收藏或互动记录已达 2000 条，请先整理现有记录。',
@@ -18,7 +18,7 @@ export async function socialJson<T>(path: string, session?: Session | null, body
   try {
     response = await fetch(`/api/community/v1/${path}`, {
       method: body === undefined ? 'GET' : 'POST', cache: 'no-store', signal: signal ?? AbortSignal.timeout(55000),
-      headers: { Accept: 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
+      headers: { Accept: 'application/json', ...(session ? { ...sessionHeaders(session) } : {}),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     })

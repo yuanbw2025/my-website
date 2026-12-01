@@ -1,3 +1,4 @@
+import { isWebsiteSession } from './account-session'
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { AuthGate } from './auth'
@@ -319,7 +320,7 @@ export function ReviewWorkspace({ session }: { session: Pick<Session, 'access_to
 }
 
 export function ReviewPage() {
-  return <AuthGate>{session => <ReviewerGate key={session.user.id} session={session}>
+  return <AuthGate>{session => isWebsiteSession(session) ? <p>请在<a href="https://storyforge-lab.com/manage/">熔炉管理后台</a>处理审核。</p> : <ReviewerGate key={session.user.id} session={session}>
     {verified => <ReviewWorkspace session={verified} />}
   </ReviewerGate>}</AuthGate>
 }

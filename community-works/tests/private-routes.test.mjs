@@ -117,8 +117,11 @@ test('owner status route returns no other submission when RLS gives an empty res
   process.env.COMMUNITY_ALLOWED_ORIGINS = origin
   process.env.COMMUNITY_SUPABASE_URL = 'https://example.supabase.co'
   process.env.COMMUNITY_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test'
+  process.env.COMMUNITY_SUPABASE_SECRET_KEY = 'sb_secret_test'
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (url, options) => {
+    if (url.pathname === '/auth/v1/user') return Response.json({ id })
+    assert.equal(url.searchParams.get('owner_uid'), `eq.${id}`)
     assert.equal(url.searchParams.get('id'), `eq.${id}`)
     assert.equal(options.headers.Authorization, token)
     return Response.json([])
@@ -136,8 +139,11 @@ test('unknown submission result can be reconciled by the private upload session'
   process.env.COMMUNITY_ALLOWED_ORIGINS = origin
   process.env.COMMUNITY_SUPABASE_URL = 'https://example.supabase.co'
   process.env.COMMUNITY_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test'
+  process.env.COMMUNITY_SUPABASE_SECRET_KEY = 'sb_secret_test'
   const originalFetch = globalThis.fetch
   globalThis.fetch = async (url, options) => {
+    if (url.pathname === '/auth/v1/user') return Response.json({ id })
+    assert.equal(url.searchParams.get('owner_uid'), `eq.${id}`)
     assert.equal(url.searchParams.get('upload_session_id'), `eq.${id}`)
     assert.equal(options.headers.Authorization, token)
     return Response.json([{ id, kind: 'novel', status: 'submitted', sha256: 'a'.repeat(64) }])

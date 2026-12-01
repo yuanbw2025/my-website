@@ -1,3 +1,4 @@
+import { isWebsiteSession, sessionKey } from './account-session'
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { useCommunitySession } from './auth'
@@ -18,12 +19,12 @@ async function read<T>(session:Pick<Session, 'access_token'>,scope:string,signal
 export function ReviewerNotice(){
  const session=useCommunitySession();const [value,setValue]=useState<{reviewer:boolean;pending:number}|null>(null)
  useEffect(()=>{
-  setValue(null);if(!session)return
+  setValue(null);if(!session || isWebsiteSession(session))return
   const controller=new AbortController()
   const refresh=()=>{if(document.visibilityState==='visible')void read<{reviewer:boolean;pending:number}>(session,'badge',controller.signal).then(v=>{if(!controller.signal.aborted)setValue(v)}).catch(()=>{})}
   refresh();const interval=window.setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh)
   return()=>{controller.abort();window.clearInterval(interval);document.removeEventListener('visibilitychange',refresh)}
- },[session?.access_token])
+ },[sessionKey(session)])
  return value?.reviewer?<a href="/community-works/review" className="reviewer-notice" aria-label={`审核后台，${value.pending} 项需要复核`}>审核后台{value.pending>0?` · 待复核 ${value.pending}`:''}</a>:null
 }
 

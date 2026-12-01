@@ -1,0 +1,88 @@
+{
+  "rewrites": [
+    {
+      "source": "/community-works/submit",
+      "destination": "/community-works/index.html"
+    },
+    {
+      "source": "/community-works/review/embed",
+      "destination": "/community-works/index.html"
+    },
+    {
+      "source": "/community-works/library",
+      "destination": "/community-works/index.html"
+    },
+    {
+      "source": "/api/community/v1/publications/:slug",
+      "destination": "/api/community?route=publication&slug=:slug"
+    },
+    {
+      "source": "/api/community/v1/publications/:slug/toc",
+      "destination": "/api/community?route=publication-toc&slug=:slug"
+    },
+    {
+      "source": "/api/community/v1/publications/:slug/part",
+      "destination": "/api/community?route=publication-part&slug=:slug"
+    },
+    {
+      "source": "/api/community/v1/submissions/:id/status",
+      "destination": "/api/community?route=submission-status&id=:id"
+    },
+    {
+      "source": "/api/community/v1/:route",
+      "destination": "/api/community?route=:route"
+    },
+    {
+      "source": "/infiniteskill/(.*)",
+      "destination": "/infiniteskill/index.html"
+    },
+    {
+      "source": "/yuntype/(.*)",
+      "destination": "/yuntype/index.html"
+    },
+    {
+      "source": "/ai-slides/(.*)",
+      "destination": "/ai-slides/index.html"
+    },
+    {
+      "source": "/ai-presentation/(.*)",
+      "destination": "/ai-presentation/index.html"
+    },
+    {
+      "source": "/cyber-flying-sword/(.*)",
+      "destination": "/cyber-flying-sword/index.html"
+    },
+    {
+      "source": "/storyforge/(.*)",
+      "destination": "/storyforge/index.html"
+    },
+    {
+      "source": "/community-works/work/(.*)",
+      "destination": "/community-works/index.html"
+    },
+    {
+      "source": "/community-works/review",
+      "destination": "/community-works/index.html"
+    },
+    {
+      "source": "/community-works/me",
+      "destination": "/community-works/index.html"
+    },
+    {
+      "source": "/community-works/policy",
+      "destination": "/community-works/index.html"
+    },
+    {
+      "source": "/novel-game/(.*)",
+      "destination": "/novel-game/index.html"
+    },
+    {
+      "source": "/awesome-gpt-image-2/(.*)",
+      "destination": "/awesome-gpt-image-2/index.html"
+    },
+    {
+      "source": "/wechat-plugin/(.*)",
+      "destination": "/wechat-plugin/index.html"
+    }
+  ]
+}

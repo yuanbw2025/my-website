@@ -18,6 +18,7 @@ process.env.COMMUNITY_SUPABASE_URL='https://community-fixture.invalid'
 process.env.COMMUNITY_SUPABASE_PUBLISHABLE_KEY='sb_publishable_fixture'
 process.env.COMMUNITY_SUPABASE_SECRET_KEY='sb_secret_fixture'
 const vite=await createServer({ server:{middlewareMode:true,hmr:false}, define:{
+  'import.meta.env.VITE_COMMUNITY_ACCOUNTS_REQUIRED':JSON.stringify(process.env.COMMUNITY_BROWSER_WEBSITE_ACCOUNTS ?? '0'),
   'import.meta.env.VITE_COMMUNITY_SUPABASE_URL':JSON.stringify('https://community-fixture.invalid'),
   'import.meta.env.VITE_COMMUNITY_SUPABASE_PUBLISHABLE_KEY':JSON.stringify('sb_publishable_fixture'),
 } })
