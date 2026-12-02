@@ -25,6 +25,7 @@ test('management login opens review without email or TOTP and automatically reco
   const authRequests: string[] = []
   page.on('request', r => { if(r.url().includes('/auth/v1/')) authRequests.push(r.url()) })
   const frame = await parent(page, 'https://storyforge-lab.com')
+  await frame.getByText('运行状态与容量',{exact:true}).click()
   await expect(frame.getByRole('heading', { name: '社区运行概览' })).toBeVisible()
   await expect(frame.getByRole('heading', { name: '模型审核与疑难待办' })).toBeVisible()
   await expect(frame.getByLabel('邮箱', { exact: true })).toHaveCount(0)
@@ -36,6 +37,7 @@ test('management login opens review without email or TOTP and automatically reco
   expect(messages).toContainEqual({ type: 'storyforge:review:ready', version: 2 })
   expect(messages.every(m => !Object.keys(m).some(k => ['token','password','email','manuscript'].includes(k)))).toBe(true)
   await page.reload()
+  await page.frameLocator('iframe').getByText('运行状态与容量',{exact:true}).click()
   await expect(page.frameLocator('iframe').getByRole('heading', { name: '社区运行概览' })).toBeVisible()
   // Revoking the management authority denies subsequent service reads.
   await page.request.get('/__fixture/management-revoke')
