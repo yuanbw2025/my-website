@@ -15,10 +15,10 @@ test('the deployed entry loads as ESM without Node syntax detection', () => {
   assert.equal(result.status, 0, result.stderr)
 })
 
-test('Vercel exposes one community function and preserves explicit route rewrites', () => {
+test('portal manifest preserves explicit community routes for protected gateway packaging', () => {
   const entries = readdirSync(new URL('../../api/', import.meta.url)).filter(name => /\.[cm]?js$/.test(name))
   assert.deepEqual(entries, ['community.mjs'])
-  const config = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'))
+  const config = JSON.parse(readFileSync(new URL('../../account-portal-routes.json', import.meta.url), 'utf8'))
   for (const name of ['publication', 'publication-toc', 'publication-part', 'submission-status']) {
     assert(config.rewrites.some(row => row.destination.startsWith(`/api/community?route=${name}&`)))
   }
@@ -33,11 +33,20 @@ test('unknown routes fail closed and known routes enter their handler', async ()
   assert.equal((await response.json()).error, 'catalog_unavailable')
 })
 
-test('embedded review is limited to the official management origin without weakening API authentication', () => {
-  const config = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'))
+test('protected build retains the embedded review route in the portal manifest', () => {
+  const config = JSON.parse(readFileSync(new URL('../../account-portal-routes.json', import.meta.url), 'utf8'))
   assert(config.rewrites.some(row => row.source === '/community-works/review/embed' && row.destination === '/community-works/index.html'))
-  const headers = config.headers.find(row => row.source === '/community-works/:path*').headers
-  assert.equal(headers.find(row => row.key === 'Content-Security-Policy').value,
-    "frame-ancestors https://storyforge-lab.com; object-src 'none'; base-uri 'self'")
-  assert.equal(headers.find(row => row.key === 'Referrer-Policy').value, 'no-referrer')
+  // Response CSP/no-referrer now belongs to the pinned platform community-site
+  // gateway, whose HTTP tests verify headers. The browser suite here verifies
+  // trusted parent, nonce, capability-only login and revoked authority.
+})
+
+// The manifest above is input to packaging, never an unauthenticated deployment.
+test('Vercel builds the pinned protected gateway without a public static fallback', () => {
+  const config=JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url),'utf8'))
+  assert.equal(config.buildCommand,'node account-build.mjs')
+  assert.equal(config.rewrites,undefined)
+  const pin=JSON.parse(readFileSync(new URL('../../account-build.json', import.meta.url),'utf8'))
+  assert.equal(pin.surface,'community')
+  assert.match(pin.platformCommit,/^[a-f0-9]{40}$/)
 })
