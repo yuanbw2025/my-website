@@ -81,7 +81,9 @@ function WebsiteAuthGate({ children }: { children: (session: CommunitySession) =
     void fetch('/account/logout', { method: 'POST', credentials: 'same-origin', headers: { ...sessionHeaders(session), 'Content-Type': 'application/json' },
       body: JSON.stringify({ allDevices: false }) }).then(response => {
       if (!response.ok) throw Error()
-      window.location.assign('https://storyforge-lab.com/')
+      // Use the regional home selected by the shared reader header.
+      const home = document.querySelector<HTMLAnchorElement>('.site-header [data-official-home]')?.href
+      window.location.assign(home && /^https:\/\/(?:global\.)?storyforge-lab\.com\//.test(home) ? home : 'https://storyforge-lab.com/')
     }).catch(() => setMessage('退出未完成，请重试。'))
   }}>退出登录</button>{message && <span role="status">{message}</span>}</div>{children(session)}</>
 }
